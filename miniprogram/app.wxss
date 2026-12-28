@@ -1,0 +1,120 @@
+page {
+  background-color: #080a0f;
+  color: #f1f5f9;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  box-sizing: border-box;
+  min-height: 100vh;
+}
+
+.page-wrap {
+  padding: 20rpx 24rpx 48rpx;
+}
+
+.card {
+  background: #121723;
+  border: 1rpx solid #1f293d;
+  border-radius: 26rpx;
+  padding: 24rpx;
+  margin-bottom: 22rpx;
+}
+
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.row-center {
+  display: flex;
+  align-items: center;
+}
+
+.muted {
+  color: #8b99b3;
+}
+
+.dim {
+  color: #5e6d87;
+}
+
+.pill-bar {
+  display: flex;
+  align-items: center;
+  background: #0b0f18;
+  border: 1rpx solid #1f293d;
+  border-radius: 999rpx;
+  padding: 6rpx;
+}
+
+.pill-item {
+  flex: 1;
+  text-align: center;
+  font-size: 24rpx;
+  color: #8b99b3;
+  padding: 12rpx 14rpx;
+  border-radius: 999rpx;
+}
+
+.pill-item.active {
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.badge {
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 10rpx;
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+  border: 1rpx solid rgba(59, 130, 246, 0.3);
+}
+
+.btn-primary {
+  background: #2563eb;
+  color: #ffffff;
+  border-radius: 18rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  text-align: center;
+  padding: 20rpx 24rpx;
+}
+
+.btn-ghost {
+  background: #171f30;
+  color: #e2e8f0;
+  border: 1rpx solid #2a3956;
+  border-radius: 16rpx;
+  font-size: 24rpx;
+  text-align: center;
+  padding: 14rpx 20rpx;
+}
+
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 8, 13, 0.94);
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx;
+}
+
+.auth-box {
+  width: 100%;
+  background: #121723;
+  border: 1rpx solid #2a3956;
+  border-radius: 28rpx;
+  padding: 40rpx 32rpx;
+}
+
+.input-dark {
+  background: #080b12;
+  border: 1rpx solid #2a3956;
+  border-radius: 16rpx;
+  color: #f1f5f9;
+  padding: 20rpx 22rpx;
+  font-size: 28rpx;
+  margin-bottom: 22rpx;
+}

@@ -1,0 +1,36 @@
+# Build artifacts & compiled binaries
+/dist/
+/bin/
+/agents/
+*.exe
+*.test
+*.out
+
+# Runtime data & secrets
+/data/
+loom.env
+.env
+.env.*
+*.bak
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Node / Vite frontend generated files
+/web/node_modules/
+/web/.vite/
+*.tsbuildinfo
+/cmd/loom-server/web_dist/*
+!/cmd/loom-server/web_dist/.keep
+
+# WeChat DevTools local private config
+miniprogram/project.private.config.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

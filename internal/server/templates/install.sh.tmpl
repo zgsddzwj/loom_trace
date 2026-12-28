@@ -1,0 +1,74 @@
+#!/usr/bin/env sh
+set -eu
+
+BASE_URL="{{.BaseURL}}"
+PAIR_CODE="${LOOM_PAIR:-}"
+DEVICE_NAME="${LOOM_NAME:-}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --pair)
+      PAIR_CODE="${2:-}"
+      shift 2
+      ;;
+    --name)
+      DEVICE_NAME="${2:-}"
+      shift 2
+      ;;
+    *)
+      shift 1
+      ;;
+  esac
+done
+
+OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64|amd64) ARCH="amd64" ;;
+  aarch64|arm64) ARCH="arm64" ;;
+  *)
+    echo "[LoomTrace] 不支持的 CPU 架构: $ARCH" >&2
+    exit 1
+    ;;
+esac
+
+case "$OS" in
+  linux|darwin) ;;
+  *)
+    echo "[LoomTrace] 不支持的操作系统: $OS" >&2
+    exit 1
+    ;;
+esac
+
+INSTALL_DIR="$HOME/.loom-trace/bin"
+BIN_PATH="$INSTALL_DIR/loom-agent"
+mkdir -p "$INSTALL_DIR"
+
+DL_URL="${BASE_URL}/dl/loom-agent-${OS}-${ARCH}"
+echo "[LoomTrace] 正在下载采集器 (${OS}/${ARCH}) ..."
+curl -fsSL "$DL_URL" -o "${BIN_PATH}.tmp"
+chmod +x "${BIN_PATH}.tmp"
+mv "${BIN_PATH}.tmp" "$BIN_PATH"
+
+echo "[LoomTrace] 正在配对设备 ..."
+if [ -n "$PAIR_CODE" ]; then
+  if [ -n "$DEVICE_NAME" ]; then
+    "$BIN_PATH" pair --server "$BASE_URL" --code "$PAIR_CODE" --name "$DEVICE_NAME"
+  else
+    "$BIN_PATH" pair --server "$BASE_URL" --code "$PAIR_CODE"
+  fi
+else
+  if [ -n "$DEVICE_NAME" ]; then
+    "$BIN_PATH" pair --server "$BASE_URL" --name "$DEVICE_NAME"
+  else
+    "$BIN_PATH" pair --server "$BASE_URL"
+  fi
+fi
+
+echo "[LoomTrace] 正在执行首次历史用量全量回溯 ..."
+"$BIN_PATH" sync --full
+
+echo "[LoomTrace] 正在注册开机静默后台同步服务 ..."
+"$BIN_PATH" install-service
+
+echo "[LoomTrace] 安装完成！数据已开始自动静默同步至 ${BASE_URL}"

@@ -1,0 +1,36 @@
+{
+  "pages": [
+    "pages/overview/index",
+    "pages/analytics/index",
+    "pages/devices/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#080a0f",
+    "navigationBarTitleText": "LoomTrace",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#080a0f"
+  },
+  "tabBar": {
+    "color": "#64748b",
+    "selectedColor": "#60a5fa",
+    "backgroundColor": "#0d111a",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/overview/index",
+        "text": "总览"
+      },
+      {
+        "pagePath": "pages/analytics/index",
+        "text": "分析"
+      },
+      {
+        "pagePath": "pages/devices/index",
+        "text": "设备"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

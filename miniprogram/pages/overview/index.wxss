@@ -1,0 +1,101 @@
+.scope-pill {
+  display: inline-flex;
+  align-items: center;
+  background: #141a28;
+  border: 1rpx solid #25324c;
+  border-radius: 999rpx;
+  padding: 10rpx 22rpx;
+  font-size: 24rpx;
+  color: #f1f5f9;
+}
+
+.icon-circle {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 50%;
+  background: #141a28;
+  border: 1rpx solid #25324c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  color: #cbd5e1;
+}
+
+.hero-num {
+  font-size: 56rpx;
+  font-weight: 700;
+  letter-spacing: -1rpx;
+  color: #ffffff;
+}
+
+.toggle-mini {
+  display: flex;
+  background: #141a28;
+  border: 1rpx solid #25324c;
+  border-radius: 999rpx;
+  padding: 4rpx;
+}
+
+.toggle-opt {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  color: #8b99b3;
+}
+
+.toggle-opt.active {
+  background: #25324c;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.quota-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16rpx;
+  margin-bottom: 24rpx;
+}
+
+.quota-item {
+  background: #131824;
+  border: 1rpx solid #202a40;
+  border-radius: 22rpx;
+  padding: 20rpx;
+}
+
+.quota-name {
+  font-size: 25rpx;
+  font-weight: 600;
+  max-width: 180rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ring-canvas {
+  width: 104rpx;
+  height: 104rpx;
+  flex-shrink: 0;
+}
+
+.eff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 22rpx;
+}
+
+.eff-box {
+  padding: 6rpx 4rpx;
+}
+
+.eff-big {
+  font-size: 42rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.eff-sub {
+  font-size: 21rpx;
+  margin-top: 6rpx;
+}

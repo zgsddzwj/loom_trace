@@ -1,0 +1,45 @@
+.dev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #1f293d;
+}
+.dev-row:last-child {
+  border-bottom: none;
+}
+
+.dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #475569;
+}
+.dot.online {
+  background: #10b981;
+  box-shadow: 0 0 10rpx #10b981;
+}
+
+.tag-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+
+.mini-tag {
+  font-size: 20rpx;
+  padding: 4rpx 10rpx;
+  border-radius: 8rpx;
+  background: #1b2336;
+  color: #94a3b8;
+}
+
+.del-btn {
+  font-size: 22rpx;
+  color: #f87171;
+  padding: 10rpx 18rpx;
+  border: 1rpx solid rgba(248, 113, 113, 0.3);
+  border-radius: 12rpx;
+}

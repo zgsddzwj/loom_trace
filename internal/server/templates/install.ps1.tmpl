@@ -1,0 +1,34 @@
+$ErrorActionPreference = "Stop"
+
+$BaseUrl = "{{.BaseURL}}"
+$PairCode = $env:LOOM_PAIR
+$DeviceName = $env:LOOM_NAME
+
+$InstallDir = Join-Path $env:USERPROFILE ".loom-trace\bin"
+New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+$BinPath = Join-Path $InstallDir "loom-agent.exe"
+$TmpPath = "$BinPath.tmp"
+
+Write-Host "[LoomTrace] 正在下载 Windows 采集器..." -ForegroundColor Cyan
+Invoke-WebRequest -Uri "$BaseUrl/dl/loom-agent-windows-amd64.exe" -OutFile $TmpPath -UseBasicParsing
+
+# Stop existing daemon if running so we can atomically replace binary
+Get-Process -Name "loom-agent" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 300
+Move-Item -Path $TmpPath -Destination $BinPath -Force
+
+$pairArgs = @("pair", "--server", $BaseUrl)
+if ($PairCode) { $pairArgs += @("--code", $PairCode) }
+if ($DeviceName) { $pairArgs += @("--name", $DeviceName) }
+
+Write-Host "[LoomTrace] 正在配对当前 Windows 设备..." -ForegroundColor Cyan
+& $BinPath @pairArgs
+if ($LASTEXITCODE -ne 0) { throw "设备配对失败" }
+
+Write-Host "[LoomTrace] 正在扫描并回溯历史 AI 工具用量..." -ForegroundColor Cyan
+& $BinPath sync --full
+
+Write-Host "[LoomTrace] 正在注册无窗口后台自启动服务..." -ForegroundColor Cyan
+& $BinPath install-service
+
+Write-Host "[LoomTrace] 安装完成！你的 Windows 设备已接入 $BaseUrl" -ForegroundColor Green

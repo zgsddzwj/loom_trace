@@ -1,0 +1,65 @@
+<view class="page-wrap">
+  <!-- Quick Pairing Card -->
+  <view class="card">
+    <view style="font-size:30rpx;font-weight:700;margin-bottom:8rpx;">添加新设备</view>
+    <view class="muted" style="font-size:22rpx;margin-bottom:20rpx;line-height:1.5;">
+      支持 Windows、macOS、Linux 服务器。生成配对命令后在终端粘贴运行即可自动回溯历史并静默同步。
+    </view>
+    <input class="input-dark" placeholder="可选：设备名称（如 MacBook-Pro）" value="{{newDeviceName}}" bindinput="onNameInput" />
+    <view class="btn-primary" bindtap="onCreatePair">生成一键安装命令</view>
+
+    <view wx:if="{{pairInfo}}" style="margin-top:22rpx;padding-top:18rpx;border-top:1rpx solid #1f293d;">
+      <view style="font-size:24rpx;color:#93c5fd;margin-bottom:14rpx;">
+        配对码：<text style="font-weight:700;">{{pairInfo.code}}</text>（30分钟有效）
+      </view>
+      <view class="row-between" style="gap:14rpx;">
+        <view class="btn-ghost" style="flex:1;" bindtap="copyCmd" data-type="unix">复制 Mac/Linux 命令</view>
+        <view class="btn-ghost" style="flex:1;" bindtap="copyCmd" data-type="win">复制 Windows 命令</view>
+      </view>
+    </view>
+
+    <!-- Approve device-initiated code -->
+    <view style="margin-top:22rpx;padding-top:18rpx;border-top:1rpx solid #1f293d;">
+      <view class="muted" style="font-size:22rpx;margin-bottom:10rpx;">或者批准终端显示的 6 位配对码：</view>
+      <view class="row-between" style="gap:12rpx;">
+        <input class="input-dark" style="flex:1;margin-bottom:0;" placeholder="输入 6 位码" value="{{approveCode}}" bindinput="onApproveInput" />
+        <view class="btn-ghost" bindtap="onApproveTap">批准</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Connected Devices -->
+  <view class="card">
+    <view style="font-size:30rpx;font-weight:700;margin-bottom:16rpx;">已接入设备 ({{devices.length}})</view>
+    <view wx:for="{{devices}}" wx:key="id" class="dev-row">
+      <view style="flex:1;min-width:0;">
+        <view class="row-center" style="gap:10rpx;">
+          <view class="dot {{item.online ? 'online' : ''}}"></view>
+          <text style="font-size:28rpx;font-weight:600;">{{item.name}}</text>
+          <text class="badge">{{item.os}}/{{item.arch}}</text>
+        </view>
+        <view class="muted" style="font-size:22rpx;margin-top:8rpx;">
+          同步于 {{item.lastSeenText}} · 累计 {{item.total_events}} 条
+        </view>
+        <view class="tag-wrap" wx:if="{{item.harnesses.length > 0}}">
+          <text class="mini-tag" wx:for="{{item.harnesses}}" wx:for-item="h" wx:key="*this">{{h}}</text>
+        </view>
+      </view>
+      <view class="del-btn" bindtap="onDeleteDevice" data-id="{{item.id}}" data-name="{{item.name}}">移除</view>
+    </view>
+    <view wx:if="{{devices.length === 0}}" class="dim" style="text-align:center;padding:30rpx;font-size:24rpx;">
+      暂无已绑定设备
+    </view>
+  </view>
+
+  <!-- Connection Settings -->
+  <view class="card">
+    <view class="row-between">
+      <view>
+        <view style="font-size:26rpx;font-weight:600;">当前服务端</view>
+        <view class="muted" style="font-size:22rpx;margin-top:4rpx;">{{serverUrl}}</view>
+      </view>
+      <view class="btn-ghost" style="color:#f87171;" bindtap="onLogout">退出登录</view>
+    </view>
+  </view>
+</view>

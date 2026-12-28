@@ -1,0 +1,128 @@
+<view class="page-wrap">
+  <!-- Auth Overlay -->
+  <view class="auth-overlay" wx:if="{{needAuth}}">
+    <view class="auth-box">
+      <view style="font-size:38rpx;font-weight:700;margin-bottom:10rpx;">LoomTrace</view>
+      <view class="muted" style="font-size:24rpx;margin-bottom:28rpx;line-height:1.5;">
+        输入一次访问口令即可持久免登，随时查看多设备 AI 用量与套餐限额。
+      </view>
+      <input class="input-dark" placeholder="服务端地址" value="{{serverUrlInput}}" bindinput="onServerInput" />
+      <input class="input-dark" password placeholder="输入访问口令" value="{{passcodeInput}}" bindinput="onPasscodeInput" />
+      <view wx:if="{{authErr}}" style="color:#f87171;font-size:24rpx;margin-bottom:16rpx;">{{authErr}}</view>
+      <view class="btn-primary" bindtap="onSubmitAuth">{{authLoading ? '验证中...' : '登录看板'}}</view>
+    </view>
+  </view>
+
+  <!-- Top Bar (Screenshot 3 style) -->
+  <view class="row-between" style="margin-bottom:22rpx;">
+    <picker mode="selector" range="{{deviceLabels}}" value="{{deviceIndex}}" bindchange="onDeviceChange">
+      <view class="scope-pill">
+        <text>{{deviceLabels[deviceIndex] || '全部设备'}}</text>
+        <text style="margin-left:8rpx;color:#8b99b3;">▾</text>
+      </view>
+    </picker>
+    <view class="row-center" style="gap:14rpx;">
+      <picker mode="selector" range="{{harnessLabels}}" value="{{harnessIndex}}" bindchange="onHarnessChange">
+        <view class="scope-pill">
+          <text>{{harnessLabels[harnessIndex] || '全部智能体'}}</text>
+          <text style="margin-left:8rpx;color:#8b99b3;">▾</text>
+        </view>
+      </picker>
+      <view class="icon-circle" bindtap="loadData">↻</view>
+    </view>
+  </view>
+
+  <!-- Hero Headline (Screenshot 3 top) -->
+  <view style="margin-bottom:26rpx;">
+    <view class="hero-num">今天 {{todayTokensText}} token</view>
+    <view class="muted" style="font-size:24rpx;margin-top:8rpx;" wx:if="{{heroSub}}">{{heroSub}}</view>
+  </view>
+
+  <!-- Quota Rings Section (Screenshot 3 middle) -->
+  <view class="row-between" style="margin-bottom:14rpx;">
+    <view>
+      <view style="font-size:28rpx;font-weight:600;">套餐限额 {{quotas.length}}</view>
+      <view class="dim" style="font-size:21rpx;margin-top:2rpx;">读取于 {{syncedTimeText}}</view>
+    </view>
+    <view class="toggle-mini">
+      <view class="toggle-opt {{!showRemaining ? 'active' : ''}}" bindtap="setQuotaMode" data-rem="0">已用</view>
+      <view class="toggle-opt {{showRemaining ? 'active' : ''}}" bindtap="setQuotaMode" data-rem="1">剩余</view>
+    </view>
+  </view>
+
+  <view class="quota-grid" wx:if="{{quotas.length > 0}}">
+    <view class="quota-item" wx:for="{{quotas}}" wx:key="id">
+      <view class="row-between" style="margin-bottom:14rpx;">
+        <view class="quota-name">{{item.provider}}</view>
+        <view class="badge">{{item.plan_badge}}</view>
+      </view>
+      <view class="row-center" style="gap:16rpx;">
+        <canvas type="2d" id="qring-{{index}}" class="ring-canvas"></canvas>
+        <view style="flex:1;font-size:22rpx;">
+          <view class="row-between" style="margin-bottom:6rpx;">
+            <text class="muted">{{item.long_label || '7天'}}</text>
+            <text style="font-weight:700;">{{item.displayLongPct}}%</text>
+          </view>
+          <view class="row-between">
+            <text class="muted">{{item.short_label || '5小时'}}</text>
+            <text style="font-weight:700;">{{item.displayShortPct}}%</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Time Range Pills -->
+  <view class="pill-bar" style="margin-bottom:14rpx;">
+    <view
+      wx:for="{{ranges}}"
+      wx:key="id"
+      class="pill-item {{range === item.id ? 'active' : ''}}"
+      bindtap="onRangeTap"
+      data-id="{{item.id}}"
+    >{{item.label}}</view>
+  </view>
+
+  <view class="row-between muted" style="font-size:22rpx;margin:0 6rpx 16rpx;">
+    <text>{{harnessLabels[harnessIndex] || '所有智能体'}} · {{deviceLabels[deviceIndex] || '全部设备'}} · Token</text>
+    <text>同步于 {{syncedTimeText}}</text>
+  </view>
+
+  <!-- 2x2 Efficiency Grid (Screenshot 3 bottom) -->
+  <view class="card" style="padding:22rpx;">
+    <view class="eff-grid">
+      <view class="eff-box">
+        <view class="eff-big">{{kpiTotalText}}</view>
+        <view class="muted eff-sub">Token · {{rangeLabel}}</view>
+      </view>
+      <view class="eff-box">
+        <view class="eff-big">{{avgPerActiveHourText}}</view>
+        <view class="muted eff-sub">每个活跃小时 · {{activeHoursCount}} 个活跃小时</view>
+      </view>
+      <view class="eff-box">
+        <view class="eff-big">{{busiestTokensText}}</view>
+        <view class="muted eff-sub">用量最多的一小时 · {{busiestRangeText}}</view>
+      </view>
+      <view class="eff-box">
+        <view class="eff-big">{{reqTotalText}}</view>
+        <view class="muted eff-sub">请求 · 缓存命中 {{cacheHitText}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 24h Hourly Activity Chart (Screenshot 2) -->
+  <view class="card">
+    <view class="row-between" style="margin-bottom:12rpx;">
+      <view style="font-size:28rpx;font-weight:600;">每小时用量</view>
+      <view class="muted" style="font-size:21rpx;">
+        <text style="color:#ec4899;">●</text> 今日 {{hourlyDayTotalText}}　— 30天平均
+      </view>
+    </view>
+    <canvas type="2d" id="hourlyCanvas" style="width:100%;height:340rpx;"></canvas>
+    <view class="muted" style="font-size:22rpx;margin-top:14rpx;line-height:1.6;">
+      最忙 <text style="color:#fff;font-weight:600;">{{busiestHourLabel}}</text> · {{busiestTokensText}}　|　
+      {{elapsedHours}} 小时中有 <text style="color:#fff;">{{activeHoursCount}}</text> 小时有用量　|　
+      <text style="color:#fff;">{{aboveAvgCount}}</text> 小时高于 30 天平均
+    </view>
+  </view>
+</view>
