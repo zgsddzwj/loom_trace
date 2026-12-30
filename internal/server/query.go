@@ -118,26 +118,30 @@ type HeatmapDay struct {
 }
 
 type HourlyBucket struct {
-	Hour          int   `json:"hour"`
-	Tokens        int64 `json:"tokens"`
-	Requests      int64 `json:"requests"`
-	Avg30dTokens  int64 `json:"avg_30d_tokens"`
+	Hour         int    `json:"hour"`
+	Date         string `json:"date,omitempty"`
+	Label        string `json:"label,omitempty"`
+	Tokens       int64  `json:"tokens"`
+	Requests     int64  `json:"requests"`
+	Avg30dTokens int64  `json:"avg_30d_tokens"`
 }
 
 type HourlySummary struct {
-	BusiestHour        int   `json:"busiest_hour"`
-	BusiestTokens      int64 `json:"busiest_tokens"`
-	ActiveHoursCount   int   `json:"active_hours_count"`
-	ElapsedHours       int   `json:"elapsed_hours"`
-	AvgPerActiveHour   int64 `json:"avg_per_active_hour"`
-	ReqPerActiveHour   int64 `json:"req_per_active_hour"`
-	Above30dAvgCount   int   `json:"above_30d_avg_count"`
-	TotalDayTokens     int64 `json:"total_day_tokens"`
-	TotalDayRequests   int64 `json:"total_day_requests"`
+	BusiestHour        int    `json:"busiest_hour"`
+	BusiestDate        string `json:"busiest_date,omitempty"`
+	BusiestTokens      int64  `json:"busiest_tokens"`
+	ActiveHoursCount   int    `json:"active_hours_count"`
+	ElapsedHours       int    `json:"elapsed_hours"`
+	AvgPerActiveHour   int64  `json:"avg_per_active_hour"`
+	ReqPerActiveHour   int64  `json:"req_per_active_hour"`
+	Above30dAvgCount   int    `json:"above_30d_avg_count"`
+	TotalDayTokens     int64  `json:"total_day_tokens"`
+	TotalDayRequests   int64  `json:"total_day_requests"`
 }
 
 type HourlyProfile struct {
 	TargetDate  string         `json:"target_date"`
+	Mode        string         `json:"mode,omitempty"` // "day" | "rolling_24h"
 	IsToday     bool           `json:"is_today"`
 	CurrentHour int            `json:"current_hour"`
 	Hours       []HourlyBucket `json:"hours"`
@@ -302,7 +306,7 @@ func (s *Store) QueryDashboard(p DashboardParams) (DashboardResponse, error) {
 
 	gran := p.Granularity
 	if gran == "" {
-		if p.Range == "today" {
+		if p.Range == "today" || p.Range == "yesterday" || p.Range == "24h" || (p.Range == "custom" && p.StartDate != "" && p.StartDate == p.EndDate) {
 			gran = "hour"
 		} else {
 			gran = "day"
@@ -564,12 +568,24 @@ func (s *Store) QueryDashboard(p DashboardParams) (DashboardResponse, error) {
 		return DashboardResponse{}, err
 	}
 
-	// 24-hour profile (target drill date or today, compared with trailing 30-day same-hour average)
-	drillDate := p.DrillDate
-	if drillDate == "" {
-		drillDate = todayStr
+	// 24-hour profile: rolling 24h when range=="24h" (and no explicit drill_date),
+	// or automatically aligned to yesterday / single custom date / drill_date / today.
+	var hourlyProfile HourlyProfile
+	if p.Range == "24h" && p.DrillDate == "" {
+		hourlyProfile, err = s.queryRolling24hProfile(p, nowLocal, loc)
+	} else {
+		drillDate := p.DrillDate
+		if drillDate == "" {
+			if p.Range == "yesterday" {
+				drillDate = nowLocal.AddDate(0, 0, -1).Format("2006-01-02")
+			} else if p.Range == "custom" && p.StartDate != "" && p.StartDate == p.EndDate {
+				drillDate = p.StartDate
+			} else {
+				drillDate = todayStr
+			}
+		}
+		hourlyProfile, err = s.queryHourlyProfile(p, drillDate, todayStr, nowLocal, loc)
 	}
-	hourlyProfile, err := s.queryHourlyProfile(p, drillDate, todayStr, nowLocal, loc)
 	if err != nil {
 		return DashboardResponse{}, err
 	}
@@ -655,6 +671,14 @@ func resolveTimeRange(p DashboardParams, nowLocal time.Time, loc *time.Location,
 	switch p.Range {
 	case "today":
 		return todayStart.Unix(), tomorrowStart.Unix(), todayStart.Format("2006-01-02"), todayStart.Format("2006-01-02")
+	case "yesterday":
+		st := todayStart.AddDate(0, 0, -1)
+		return st.Unix(), todayStart.Unix(), st.Format("2006-01-02"), st.Format("2006-01-02")
+	case "24h":
+		curHourStart := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), nowLocal.Hour(), 0, 0, 0, loc)
+		st := curHourStart.Add(-23 * time.Hour)
+		et := curHourStart.Add(1 * time.Hour)
+		return st.Unix(), et.Unix(), st.Format("01-02 15:00"), nowLocal.Format("01-02 15:04")
 	case "7d":
 		st := todayStart.AddDate(0, 0, -6)
 		return st.Unix(), tomorrowStart.Unix(), st.Format("2006-01-02"), todayStart.Format("2006-01-02")
@@ -783,6 +807,8 @@ func (s *Store) queryHourlyProfile(p DashboardParams, drillDate, todayStr string
 	hours := make([]HourlyBucket, 24)
 	for i := 0; i < 24; i++ {
 		hours[i].Hour = i
+		hours[i].Date = drillDate
+		hours[i].Label = fmt.Sprintf("%d时", i)
 	}
 
 	qDay := fmt.Sprintf(`
@@ -869,8 +895,124 @@ func (s *Store) queryHourlyProfile(p DashboardParams, drillDate, todayStr string
 
 	return HourlyProfile{
 		TargetDate:  drillDate,
+		Mode:        "day",
 		IsToday:     isToday,
 		CurrentHour: curHour,
+		Hours:       hours,
+		Summary:     sum,
+	}, nil
+}
+
+func (s *Store) queryRolling24hProfile(p DashboardParams, nowLocal time.Time, loc *time.Location) (HourlyProfile, error) {
+	curHourStart := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), nowLocal.Hour(), 0, 0, 0, loc)
+	windowStart := curHourStart.Add(-23 * time.Hour)
+	windowEnd := curHourStart.Add(1 * time.Hour)
+	avgStart := windowStart.AddDate(0, 0, -30).Unix()
+
+	dimWhere, dimArgs := buildDimensionFilter(p)
+	tzSec := int64(p.TZOffsetMin) * 60
+
+	// Prepare 24 sequential hourly slots ending at current hour
+	hours := make([]HourlyBucket, 24)
+	slotByTS := make(map[int64]int, 24)
+	for i := 0; i < 24; i++ {
+		t := windowStart.Add(time.Duration(i) * time.Hour)
+		hours[i] = HourlyBucket{
+			Hour:  t.Hour(),
+			Date:  t.Format("2006-01-02"),
+			Label: fmt.Sprintf("%d时", t.Hour()),
+		}
+		slotByTS[t.Unix()] = i
+	}
+
+	whereWin := "hour_ts >= ? AND hour_ts < ?"
+	argsWin := []any{windowStart.Unix(), windowEnd.Unix()}
+	if dimWhere != "" {
+		whereWin += " AND " + dimWhere
+		argsWin = append(argsWin, dimArgs...)
+	}
+
+	qWin := fmt.Sprintf(`
+		SELECT hour_ts,
+		       SUM(uncached_input_tokens+cache_read_tokens+cache_write_tokens+output_tokens+reasoning_tokens) AS tot,
+		       SUM(request_count) AS reqs
+		FROM usage_hourly
+		WHERE %s
+		GROUP BY hour_ts
+	`, whereWin)
+
+	rows, err := s.db.Query(qWin, argsWin...)
+	if err != nil {
+		return HourlyProfile{}, err
+	}
+	for rows.Next() {
+		var hts, tot, reqs int64
+		if rows.Scan(&hts, &tot, &reqs) == nil {
+			if idx, ok := slotByTS[hts]; ok {
+				hours[idx].Tokens = tot
+				hours[idx].Requests = reqs
+			}
+		}
+	}
+	rows.Close()
+
+	// Trailing 30-day average per hour-of-day
+	whereAvg := "hour_ts >= ? AND hour_ts < ?"
+	argsAvg := []any{avgStart, windowStart.Unix()}
+	if dimWhere != "" {
+		whereAvg += " AND " + dimWhere
+		argsAvg = append(argsAvg, dimArgs...)
+	}
+	avgByHr := make(map[int]int64, 24)
+	qAvg := fmt.Sprintf(`
+		SELECT CAST(strftime('%%H', hour_ts + %d, 'unixepoch') AS INTEGER) AS hr,
+		       SUM(uncached_input_tokens+cache_read_tokens+cache_write_tokens+output_tokens+reasoning_tokens) AS tot
+		FROM usage_hourly
+		WHERE %s
+		GROUP BY hr
+	`, tzSec, whereAvg)
+	rowsAvg, err := s.db.Query(qAvg, argsAvg...)
+	if err == nil {
+		for rowsAvg.Next() {
+			var hr int
+			var tot int64
+			if rowsAvg.Scan(&hr, &tot) == nil && hr >= 0 && hr < 24 {
+				avgByHr[hr] = tot / 30
+			}
+		}
+		rowsAvg.Close()
+	}
+
+	var sum HourlySummary
+	sum.ElapsedHours = 24
+	sum.BusiestHour = -1
+	for i := 0; i < 24; i++ {
+		hours[i].Avg30dTokens = avgByHr[hours[i].Hour]
+		b := hours[i]
+		sum.TotalDayTokens += b.Tokens
+		sum.TotalDayRequests += b.Requests
+		if b.Tokens > 0 {
+			sum.ActiveHoursCount++
+		}
+		if b.Tokens > sum.BusiestTokens {
+			sum.BusiestTokens = b.Tokens
+			sum.BusiestHour = b.Hour
+			sum.BusiestDate = b.Date
+		}
+		if b.Tokens > 0 && b.Tokens > b.Avg30dTokens {
+			sum.Above30dAvgCount++
+		}
+	}
+	if sum.ActiveHoursCount > 0 {
+		sum.AvgPerActiveHour = sum.TotalDayTokens / int64(sum.ActiveHoursCount)
+		sum.ReqPerActiveHour = sum.TotalDayRequests / int64(sum.ActiveHoursCount)
+	}
+
+	return HourlyProfile{
+		TargetDate:  "近 24 小时",
+		Mode:        "rolling_24h",
+		IsToday:     true,
+		CurrentHour: 23, // rightmost bar is current hour
 		Hours:       hours,
 		Summary:     sum,
 	}, nil
@@ -964,7 +1106,8 @@ func (s *Store) queryMergedQuotas(now int64) ([]model.QuotaSnapshot, error) {
 	// 1. Native CLI / rate_limit snapshots reported within last 24h
 	rows, err := s.db.Query(
 		`SELECT id, device_id, provider, group_label, plan_badge, short_label, short_used_pct, short_reset_at, long_label, long_used_pct, long_reset_at, source, updated_at
-		 FROM quota_snapshots WHERE updated_at >= ? ORDER BY updated_at DESC`,
+		 FROM quota_snapshots WHERE updated_at >= ?
+		 ORDER BY provider ASC, CASE WHEN group_label = 'Gemini' THEN 0 ELSE 1 END, group_label ASC, updated_at DESC`,
 		now-86400,
 	)
 	if err == nil {
@@ -974,6 +1117,10 @@ func (s *Store) queryMergedQuotas(now int64) ([]model.QuotaSnapshot, error) {
 				key := strings.ToLower(q.Provider + "|" + q.GroupLabel)
 				if !seen[key] {
 					seen[key] = true
+					if q.GroupLabel != "" && q.GroupLabel != "默认池" && !strings.Contains(q.Provider, q.GroupLabel) {
+						base := strings.TrimPrefix(q.Provider, "Google ")
+						q.Provider = base + " · " + q.GroupLabel
+					}
 					out = append(out, q)
 				}
 			}
@@ -981,7 +1128,7 @@ func (s *Store) queryMergedQuotas(now int64) ([]model.QuotaSnapshot, error) {
 		rows.Close()
 	}
 
-	// 2. User-configured Quota Rules
+	// 2. User-configured Quota Rules (explicitly defined by user)
 	rules, _ := s.ListQuotaRules()
 	for _, r := range rules {
 		if !r.Enabled {
@@ -1013,66 +1160,6 @@ func (s *Store) queryMergedQuotas(now int64) ([]model.QuotaSnapshot, error) {
 			Source:       "plan_rule",
 			UpdatedAt:    now,
 		})
-		seen[strings.ToLower(r.HarnessFilter)] = true
-	}
-
-	// 3. Smart default rolling window cards for top active harnesses not yet covered
-	if len(out) < 4 {
-		var topHarnesses []string
-		hRows, err := s.db.Query(`
-			SELECT harness, SUM(uncached_input_tokens+cache_read_tokens+cache_write_tokens+output_tokens+reasoning_tokens) AS tot
-			FROM usage_hourly
-			WHERE hour_ts >= ?
-			GROUP BY harness
-			ORDER BY tot DESC
-			LIMIT 4
-		`, now-30*86400)
-		if err == nil {
-			for hRows.Next() {
-				var h string
-				var tot30d int64
-				if err := hRows.Scan(&h, &tot30d); err == nil {
-					topHarnesses = append(topHarnesses, h)
-				}
-			}
-			hRows.Close()
-		}
-		for _, h := range topHarnesses {
-			disp := model.HarnessDisplayName(h)
-			if seen[strings.ToLower(h)] || seen[strings.ToLower(disp+"|default")] {
-				continue
-			}
-			shortCap := int64(50_000_000)
-			longCap := int64(500_000_000)
-			badge := "滚动窗口"
-			if h == "antigravity" {
-				badge = "AI Plan"
-				shortCap = 100_000_000
-				longCap = 1_000_000_000
-			} else if h == "claude-code" || h == "zcode" {
-				badge = "Coding Plan"
-				shortCap = 80_000_000
-				longCap = 800_000_000
-			} else if h == "openclaw" {
-				badge = "Agent"
-				shortCap = 50_000_000
-				longCap = 500_000_000
-			}
-			s5 := s.sumRollingTokens(now-5*3600, h, "")
-			s7d := s.sumRollingTokens(now-7*86400, h, "")
-			out = append(out, model.QuotaSnapshot{
-				ID:           "auto_" + h,
-				Provider:     disp,
-				GroupLabel:   "默认池",
-				PlanBadge:    badge,
-				ShortLabel:   "5小时",
-				ShortUsedPct: math.Min(100, math.Round(float64(s5)*1000/float64(shortCap))/10),
-				LongLabel:    "7天",
-				LongUsedPct:  math.Min(100, math.Round(float64(s7d)*1000/float64(longCap))/10),
-				Source:       "rolling",
-				UpdatedAt:    now,
-			})
-		}
 	}
 
 	return out, nil

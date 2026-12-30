@@ -30,6 +30,15 @@ function formatHHMM(sec) {
   return `${hh}:${mm}`
 }
 
+function formatHHMMSS(sec) {
+  if (!sec) return '--:--:--'
+  const d = new Date(sec * 1000)
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  const ss = String(d.getSeconds()).padStart(2, '0')
+  return `${hh}:${mm}:${ss}`
+}
+
 function formatRelative(sec) {
   if (!sec) return '从未同步'
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - sec)
@@ -44,5 +53,6 @@ module.exports = {
   formatTokensCN,
   formatTokensShort,
   formatHHMM,
+  formatHHMMSS,
   formatRelative,
 }

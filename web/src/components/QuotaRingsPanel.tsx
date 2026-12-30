@@ -120,11 +120,15 @@ export const QuotaRingsPanel: React.FC<Props> = ({ data, onChanged }) => {
             ['#f59e0b', '#fbbf24'],
             ['#10b981', '#34d399'],
           ][idx % 4]
+          const displayTitle =
+            q.group_label && q.group_label !== '默认池' && !q.provider.includes(q.group_label)
+              ? `${q.provider.replace(/^Google\s+/i, '')} · ${q.group_label}`
+              : q.provider
           return (
             <div className="quota-card" key={q.id || `${q.provider}-${idx}`}>
               <div className="quota-card-top">
-                <div style={{ fontWeight: 600, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {q.provider}
+                <div style={{ fontWeight: 600, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={displayTitle}>
+                  {displayTitle}
                 </div>
                 <span className="quota-badge">{q.plan_badge}</span>
               </div>
@@ -133,20 +137,25 @@ export const QuotaRingsPanel: React.FC<Props> = ({ data, onChanged }) => {
                 <div style={{ flex: 1, fontSize: 12.5 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                     <span style={{ color: 'var(--muted)' }}>{q.long_label || '7天'}</span>
-                    <strong>{lPct.toFixed(0)}%</strong>
+                    <strong>{Math.round(lPct)}%</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: 'var(--muted)' }}>{q.short_label || '5小时'}</span>
-                    <strong>{sPct.toFixed(0)}%</strong>
+                    <strong>{Math.round(sPct)}%</strong>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--dim)', marginTop: 4 }}>
-                    {q.source === 'cli' || q.source === 'rate_limit' ? '实测配额' : q.source === 'plan_rule' ? '自定义套餐' : '滚动窗口参考'}
+                    {q.source === 'cli' || q.source === 'rate_limit' ? '官方实测配额' : '自定义套餐'}
                   </div>
                 </div>
               </div>
             </div>
           )
         })}
+        {data.quotas.length === 0 && (
+          <div style={{ gridColumn: '1 / -1', background: '#131824', border: '1px dashed var(--border)', borderRadius: 12, padding: '16px 14px', fontSize: 12.5, color: 'var(--muted)', textAlign: 'center' }}>
+            暂无官方实测配额；支持实测的 CLI 上报后将自动显示，也可点击右上角「配额规则」手动配置套餐额度。
+          </div>
+        )}
       </div>
 
       {/* 2x2 Efficiency grid matching Screenshot 3 bottom */}
@@ -204,7 +213,7 @@ export const QuotaRingsPanel: React.FC<Props> = ({ data, onChanged }) => {
                   </button>
                 </div>
               ))}
-              {rules.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--dim)' }}>暂未添加自定义规则，当前展示自动滚动窗口参考额度。</div>}
+              {rules.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--dim)' }}>暂未添加自定义规则；仅展示官方实测配额。</div>}
             </div>
           </div>
         </div>

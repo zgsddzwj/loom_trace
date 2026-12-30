@@ -2,10 +2,17 @@ const api = require('../../utils/api')
 const { formatTokensShort, PALETTE } = require('../../utils/format')
 const { drawDonut, drawMiniHeatmap } = require('../../utils/charts')
 
+function getTodayStr() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 Page({
   data: {
     groupBy: 'model',
     range: '30d',
+    todayDate: getTodayStr(),
+    selectedDate: getTodayStr(),
     inputText: '0',
     outputText: '0',
     cacheHitText: '0%',
@@ -30,16 +37,30 @@ Page({
   },
 
   setRange(e) {
-    this.setData({ range: e.currentTarget.dataset.r }, () => this.loadData())
+    this.setData({ range: e.currentTarget.dataset.r, todayDate: getTodayStr() }, () => this.loadData())
+  },
+
+  onDatePick(e) {
+    const picked = e.detail.value
+    if (!picked) return
+    this.setData({ range: 'custom', selectedDate: picked }, () => this.loadData())
   },
 
   loadData() {
+    const params = {
+      range: this.data.range,
+      granularity:
+        this.data.range === 'today' || this.data.range === 'yesterday' || this.data.range === '24h' || this.data.range === 'custom'
+          ? 'hour'
+          : 'day',
+      group_by: this.data.groupBy,
+    }
+    if (this.data.range === 'custom' && this.data.selectedDate) {
+      params.start = this.data.selectedDate
+      params.end = this.data.selectedDate
+    }
     return api
-      .fetchDashboard({
-        range: this.data.range,
-        granularity: 'day',
-        group_by: this.data.groupBy,
-      })
+      .fetchDashboard(params)
       .then((res) => {
         const kpis = res.kpis || {}
         const list = (res.breakdown || []).slice(0, 12).map((b, idx) =>

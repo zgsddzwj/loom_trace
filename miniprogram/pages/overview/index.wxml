@@ -28,7 +28,14 @@
           <text style="margin-left:8rpx;color:#8b99b3;">▾</text>
         </view>
       </picker>
-      <view class="icon-circle" bindtap="loadData">↻</view>
+      <view
+        class="icon-circle {{refreshing ? 'is-refreshing' : ''}}"
+        hover-class="icon-circle-hover"
+        hover-stay-time="100"
+        bindtap="onRefreshTap"
+      >
+        <text class="refresh-glyph {{refreshing ? 'spin' : ''}}">↻</text>
+      </view>
     </view>
   </view>
 
@@ -42,7 +49,7 @@
   <view class="row-between" style="margin-bottom:14rpx;">
     <view>
       <view style="font-size:28rpx;font-weight:600;">套餐限额 {{quotas.length}}</view>
-      <view class="dim" style="font-size:21rpx;margin-top:2rpx;">读取于 {{syncedTimeText}}</view>
+      <view class="dim" style="font-size:21rpx;margin-top:2rpx;">{{refreshing ? '刷新中...' : '读取于 ' + syncedTimeText}}</view>
     </view>
     <view class="toggle-mini">
       <view class="toggle-opt {{!showRemaining ? 'active' : ''}}" bindtap="setQuotaMode" data-rem="0">已用</view>
@@ -52,9 +59,12 @@
 
   <view class="quota-grid" wx:if="{{quotas.length > 0}}">
     <view class="quota-item" wx:for="{{quotas}}" wx:key="id">
-      <view class="row-between" style="margin-bottom:14rpx;">
-        <view class="quota-name">{{item.provider}}</view>
-        <view class="badge">{{item.plan_badge}}</view>
+      <view class="quota-head">
+        <view class="quota-title-col">
+          <view class="quota-name">{{item.title}}</view>
+          <view class="quota-sub" wx:if="{{item.subTitle}}">{{item.subTitle}}</view>
+        </view>
+        <view class="badge quota-badge-shrink">{{item.plan_badge}}</view>
       </view>
       <view class="row-center" style="gap:16rpx;">
         <canvas type="2d" id="qring-{{index}}" class="ring-canvas"></canvas>
@@ -72,23 +82,28 @@
     </view>
   </view>
 
-  <!-- Time Range Pills -->
-  <view class="pill-bar" style="margin-bottom:14rpx;">
-    <view
-      wx:for="{{ranges}}"
-      wx:key="id"
-      class="pill-item {{range === item.id ? 'active' : ''}}"
-      bindtap="onRangeTap"
-      data-id="{{item.id}}"
-    >{{item.label}}</view>
+  <!-- Time Range Pills + Calendar Single-Day Picker (Screenshot 3 style) -->
+  <view class="range-row">
+    <view class="pill-bar range-pills">
+      <view
+        wx:for="{{ranges}}"
+        wx:key="id"
+        class="pill-item {{range === item.id ? 'active' : ''}}"
+        bindtap="onRangeTap"
+        data-id="{{item.id}}"
+      >{{item.label}}</view>
+    </view>
+    <picker mode="date" value="{{selectedDate}}" end="{{todayDate}}" bindchange="onDatePick">
+      <view class="cal-btn {{range === 'custom' ? 'active' : ''}}">📅</view>
+    </picker>
   </view>
 
   <view class="row-between muted" style="font-size:22rpx;margin:0 6rpx 16rpx;">
-    <text>{{harnessLabels[harnessIndex] || '所有智能体'}} · {{deviceLabels[deviceIndex] || '全部设备'}} · Token</text>
-    <text>同步于 {{syncedTimeText}}</text>
+    <text>{{harnessLabels[harnessIndex] || '所有智能体'}} · {{deviceLabels[deviceIndex] || '全部设备'}} · {{rangeLabel}}</text>
+    <text>{{refreshing ? '刷新中...' : '同步于 ' + syncedTimeText}}</text>
   </view>
 
-  <!-- 2x2 Efficiency Grid (Screenshot 3 bottom) -->
+  <!-- 2x2 Efficiency Grid (adapts automatically between hourly single-day and daily multi-day views) -->
   <view class="card" style="padding:22rpx;">
     <view class="eff-grid">
       <view class="eff-box">
@@ -96,12 +111,12 @@
         <view class="muted eff-sub">Token · {{rangeLabel}}</view>
       </view>
       <view class="eff-box">
-        <view class="eff-big">{{avgPerActiveHourText}}</view>
-        <view class="muted eff-sub">每个活跃小时 · {{activeHoursCount}} 个活跃小时</view>
+        <view class="eff-big">{{eff2ValText}}</view>
+        <view class="muted eff-sub">{{eff2SubText}}</view>
       </view>
       <view class="eff-box">
-        <view class="eff-big">{{busiestTokensText}}</view>
-        <view class="muted eff-sub">用量最多的一小时 · {{busiestRangeText}}</view>
+        <view class="eff-big">{{eff3ValText}}</view>
+        <view class="muted eff-sub">{{eff3SubText}}</view>
       </view>
       <view class="eff-box">
         <view class="eff-big">{{reqTotalText}}</view>
@@ -110,19 +125,40 @@
     </view>
   </view>
 
-  <!-- 24h Hourly Activity Chart (Screenshot 2) -->
+  <!-- Adaptive Trend Chart: Hourly (today/yesterday/24h/single-day) vs Daily (7d/30d) vs Monthly (all) -->
   <view class="card">
-    <view class="row-between" style="margin-bottom:12rpx;">
-      <view style="font-size:28rpx;font-weight:600;">每小时用量</view>
-      <view class="muted" style="font-size:21rpx;">
-        <text style="color:#ec4899;">●</text> 今日 {{hourlyDayTotalText}}　— 30天平均
+    <view class="row-between" style="margin-bottom:14rpx;">
+      <view style="font-size:28rpx;font-weight:600;">{{chartTitle}}</view>
+      <view class="day-stepper" wx:if="{{chartMode === 'hourly' && range !== '24h'}}">
+        <view class="step-btn" bindtap="onStepDay" data-delta="-1">‹</view>
+        <picker mode="date" value="{{hourlyDateValue}}" end="{{todayDate}}" bindchange="onDatePick">
+          <view class="step-date">{{hourlyTargetDate}}</view>
+        </picker>
+        <view class="step-btn {{canStepNext ? '' : 'disabled'}}" bindtap="onStepDay" data-delta="1">›</view>
       </view>
+      <view class="badge" wx:elif="{{range === '24h'}}">滚动 24 小时</view>
+      <view class="badge" wx:elif="{{chartMode === 'daily'}}">按日聚合</view>
+      <view class="badge" wx:else>按月聚合</view>
     </view>
+
+    <view class="muted" style="font-size:21rpx;margin-bottom:10rpx;" wx:if="{{chartMode === 'hourly'}}">
+      <text style="color:#ec4899;">●</text> {{hourlyTargetDate}} {{hourlyDayTotalText}}　— 30天平均
+    </view>
+    <view class="muted" style="font-size:21rpx;margin-bottom:10rpx;" wx:else>
+      <text style="color:#3b82f6;">●</text> {{chartLegendText}}　<text style="color:#ec4899;">●</text> 峰值　- - {{chartAvgLegend}}
+    </view>
+
     <canvas type="2d" id="hourlyCanvas" style="width:100%;height:340rpx;"></canvas>
-    <view class="muted" style="font-size:22rpx;margin-top:14rpx;line-height:1.6;">
-      最忙 <text style="color:#fff;font-weight:600;">{{busiestHourLabel}}</text> · {{busiestTokensText}}　|　
-      {{elapsedHours}} 小时中有 <text style="color:#fff;">{{activeHoursCount}}</text> 小时有用量　|　
+
+    <view class="muted" style="font-size:22rpx;margin-top:14rpx;line-height:1.6;" wx:if="{{chartMode === 'hourly'}}">
+      最忙 <text style="color:#fff;font-weight:600;">{{hourlyBusiestHourLabel}}</text> · {{hourlyBusiestTokensText}}　|　
+      {{elapsedHours}} 小时中有 <text style="color:#fff;">{{hourlyActiveHoursCount}}</text> 小时有用量　|　
       <text style="color:#fff;">{{aboveAvgCount}}</text> 小时高于 30 天平均
+    </view>
+    <view class="muted" style="font-size:22rpx;margin-top:14rpx;line-height:1.6;" wx:else>
+      峰值 <text style="color:#fff;font-weight:600;">{{dailyPeakLabel}}</text> · {{dailyPeakTokensText}}　|　
+      {{dailySpanText}}　|　
+      {{dailyAvgText}}
     </view>
   </view>
 </view>

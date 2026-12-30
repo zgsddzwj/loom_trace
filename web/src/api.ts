@@ -1,6 +1,6 @@
 export type MetricMode = 'total' | 'input' | 'output' | 'cache' | 'reasoning' | 'cost'
 export type Granularity = 'hour' | 'day' | 'week' | 'month'
-export type RangeMode = 'today' | '7d' | '30d' | '90d' | '1y' | 'all' | 'custom'
+export type RangeMode = 'today' | 'yesterday' | '24h' | '7d' | '30d' | '90d' | '1y' | 'all' | 'custom'
 export type GroupByMode = 'model' | 'harness' | 'device' | 'provider'
 
 export interface FilterOption {
@@ -129,16 +129,20 @@ export interface DashboardData {
   }>
   hourly_profile: {
     target_date: string
+    mode?: 'day' | 'rolling_24h'
     is_today: boolean
     current_hour: number
     hours: Array<{
       hour: number
+      date?: string
+      label?: string
       tokens: number
       requests: number
       avg_30d_tokens: number
     }>
     summary: {
       busiest_hour: number
+      busiest_date?: string
       busiest_tokens: number
       active_hours_count: number
       elapsed_hours: number

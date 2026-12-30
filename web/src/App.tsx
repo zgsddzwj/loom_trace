@@ -118,8 +118,17 @@ export const App: React.FC = () => {
 
   const handleRangeChange = (r: RangeMode) => {
     setRange(r)
-    if (r === 'today') setGranularity('hour')
+    setDrillDate('')
+    if (r === 'today' || r === 'yesterday' || r === '24h') setGranularity('hour')
     else if (granularity === 'hour') setGranularity('day')
+  }
+
+  const handleViewFullDay = (date: string) => {
+    setRange('custom')
+    setCustomStart(date)
+    setCustomEnd(date)
+    setGranularity('hour')
+    setDrillDate(date)
   }
 
   const handlePickSlice = useCallback(
@@ -201,7 +210,14 @@ export const App: React.FC = () => {
             <HourlyActivityCard
               data={data}
               selectedHarnessLabel={selectedHarnessLabel}
-              onResetToday={() => setDrillDate('')}
+              onSelectDate={(d) => setDrillDate(d)}
+              onViewFullDay={handleViewFullDay}
+              onResetToday={() => {
+                setDrillDate('')
+                if (range === 'yesterday' || range === '24h' || (range === 'custom' && customStart === customEnd)) {
+                  setRange('today')
+                }
+              }}
             />
             <QuotaRingsPanel data={data} onChanged={() => load(false)} />
           </div>

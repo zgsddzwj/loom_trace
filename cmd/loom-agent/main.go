@@ -223,7 +223,7 @@ func syncOnce(cfg collector.AgentConfig, full bool) (totalAccepted, totalDeduped
 	scan := parsers.ScanAll(cs)
 
 	// Non-blocking quota probe in parallel / bounded timeout
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	cliQuotas := collector.CollectQuotas(ctx)
 	cancel()
 	allQuotas := append(scan.Quotas, cliQuotas...)

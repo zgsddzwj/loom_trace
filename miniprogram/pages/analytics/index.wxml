@@ -6,12 +6,20 @@
     <view class="pill-item {{groupBy === 'device' ? 'active' : ''}}" bindtap="setGroupBy" data-g="device">按设备</view>
   </view>
 
-  <view class="pill-bar" style="margin-bottom:20rpx;">
-    <view class="pill-item {{range === '7d' ? 'active' : ''}}" bindtap="setRange" data-r="7d">7天</view>
-    <view class="pill-item {{range === '30d' ? 'active' : ''}}" bindtap="setRange" data-r="30d">30天</view>
-    <view class="pill-item {{range === '90d' ? 'active' : ''}}" bindtap="setRange" data-r="90d">90天</view>
-    <view class="pill-item {{range === 'all' ? 'active' : ''}}" bindtap="setRange" data-r="all">全部</view>
+  <view style="display:flex;align-items:center;gap:12rpx;margin-bottom:20rpx;">
+    <view class="pill-bar" style="flex:1;min-width:0;">
+      <view class="pill-item {{range === 'today' ? 'active' : ''}}" style="padding:12rpx 6rpx;font-size:22rpx;" bindtap="setRange" data-r="today">今天</view>
+      <view class="pill-item {{range === 'yesterday' ? 'active' : ''}}" style="padding:12rpx 6rpx;font-size:22rpx;" bindtap="setRange" data-r="yesterday">昨天</view>
+      <view class="pill-item {{range === '24h' ? 'active' : ''}}" style="padding:12rpx 6rpx;font-size:22rpx;" bindtap="setRange" data-r="24h">24h</view>
+      <view class="pill-item {{range === '7d' ? 'active' : ''}}" style="padding:12rpx 6rpx;font-size:22rpx;" bindtap="setRange" data-r="7d">7d</view>
+      <view class="pill-item {{range === '30d' ? 'active' : ''}}" style="padding:12rpx 6rpx;font-size:22rpx;" bindtap="setRange" data-r="30d">30d</view>
+      <view class="pill-item {{range === 'all' ? 'active' : ''}}" style="padding:12rpx 6rpx;font-size:22rpx;" bindtap="setRange" data-r="all">全部</view>
+    </view>
+    <picker mode="date" value="{{selectedDate}}" end="{{todayDate}}" bindchange="onDatePick">
+      <view style="width:66rpx;height:66rpx;border-radius:50%;background:{{range === 'custom' ? '#2563eb' : '#141a28'}};border:1rpx solid {{range === 'custom' ? '#3b82f6' : '#25324c'}};display:flex;align-items:center;justify-content:center;font-size:26rpx;">📅</view>
+    </picker>
   </view>
+  <view wx:if="{{range === 'custom'}}" class="muted" style="font-size:22rpx;margin:-10rpx 6rpx 16rpx;">当前筛选单日：{{selectedDate}}</view>
 
   <!-- Summary KPIs -->
   <view class="card">

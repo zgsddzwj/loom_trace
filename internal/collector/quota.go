@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,16 +53,38 @@ func findAgyBinary() string {
 	return ""
 }
 
+type agyUsageResponse struct {
+	Status  string `json:"status"`
+	Command *struct {
+		Name string `json:"name"`
+		Data *struct {
+			Tier   string `json:"tier"`
+			Plan   string `json:"plan"`
+			Groups []struct {
+				Name    string `json:"name"`
+				Buckets []struct {
+					ID                string  `json:"id"`
+					Name              string  `json:"name"`
+					Window            string  `json:"window"`
+					RemainingFraction float64 `json:"remaining_fraction"`
+					ResetTime         string  `json:"reset_time"`
+				} `json:"buckets"`
+			} `json:"groups"`
+		} `json:"data"`
+	} `json:"command"`
+}
+
 func probeAntigravityQuota(parent context.Context) []model.QuotaSnapshot {
 	bin := findAgyBinary()
 	if bin == "" {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, bin, "usage", "--json")
 	cmd.Stdin = nil
+	hideConsoleWindow(cmd)
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	if err := cmd.Run(); err != nil {
@@ -73,86 +96,80 @@ func probeAntigravityQuota(parent context.Context) []model.QuotaSnapshot {
 		return nil
 	}
 
-	// Parse flexibly across Antigravity CLI JSON schemas
-	var obj map[string]any
-	if err := json.Unmarshal(raw, &obj); err != nil {
-		return nil
-	}
 	now := time.Now().Unix()
-	planBadge := "AI Plan"
-	if tier, ok := obj["tier"].(string); ok && tier != "" {
-		planBadge = tier
-	} else if plan, ok := obj["plan"].(string); ok && plan != "" {
-		planBadge = plan
-	}
 
-	var snapshots []model.QuotaSnapshot
-	extractBuckets := func(arr []any) {
-		for _, item := range arr {
-			m, ok := item.(map[string]any)
-			if !ok {
-				continue
+	// Primary exact schema: { status: "SUCCESS", command: { name: "usage", data: { groups: [...] } } }
+	var parsed agyUsageResponse
+	if err := json.Unmarshal(raw, &parsed); err == nil && parsed.Command != nil && parsed.Command.Data != nil && len(parsed.Command.Data.Groups) > 0 {
+		planBadge := "官方实测"
+		if parsed.Command.Data.Tier != "" {
+			planBadge = parsed.Command.Data.Tier
+		} else if parsed.Command.Data.Plan != "" {
+			planBadge = parsed.Command.Data.Plan
+		}
+
+		var snapshots []model.QuotaSnapshot
+		for _, g := range parsed.Command.Data.Groups {
+			label := normalizeAgyGroupName(g.Name)
+			snap := model.QuotaSnapshot{
+				Provider:   "Google Antigravity",
+				GroupLabel: label,
+				PlanBadge:  planBadge,
+				ShortLabel: "5小时",
+				LongLabel:  "7天",
+				Source:     "cli",
+				UpdatedAt:  now,
 			}
-			group, _ := m["group"].(string)
-			if group == "" {
-				group, _ = m["name"].(string)
+			for _, b := range g.Buckets {
+				usedPct := clampPct(math.Round((1.0-b.RemainingFraction)*1000) / 10.0)
+				resetTS := parseISOUnix(b.ResetTime)
+				win := strings.ToLower(strings.TrimSpace(b.Window))
+				switch {
+				case win == "5h" || strings.Contains(win, "hour") || strings.Contains(strings.ToLower(b.ID), "5h"):
+					snap.ShortUsedPct = usedPct
+					snap.ShortResetAt = resetTS
+					snap.ShortLabel = "5小时"
+				case win == "weekly" || strings.Contains(win, "week") || strings.Contains(win, "7d") || strings.Contains(strings.ToLower(b.ID), "weekly"):
+					snap.LongUsedPct = usedPct
+					snap.LongResetAt = resetTS
+					snap.LongLabel = "7天"
+				}
 			}
-			if group == "" {
-				group, _ = m["model_group"].(string)
-			}
-			if group == "" {
-				group = "Gemini"
-			}
-			shortPct := extractPct(m, "five_hour_used_pct", "session_used_pct", "short_used_pct", "used_pct")
-			longPct := extractPct(m, "weekly_used_pct", "seven_day_used_pct", "long_used_pct")
-			if rem, ok := getFloat(m, "remaining_pct", "remainingPercent"); ok && shortPct == 0 {
-				shortPct = clampPct(100 - rem)
-			}
-			snapshots = append(snapshots, model.QuotaSnapshot{
-				Provider:     "Google Antigravity",
-				GroupLabel:   group,
-				PlanBadge:    planBadge,
-				ShortLabel:   "5小时",
-				ShortUsedPct: clampPct(shortPct),
-				LongLabel:    "7天",
-				LongUsedPct:  clampPct(longPct),
-				Source:       "cli",
-				UpdatedAt:    now,
-			})
+			snapshots = append(snapshots, snap)
+		}
+		if len(snapshots) > 0 {
+			return snapshots
 		}
 	}
 
-	for _, key := range []string{"pools", "quotas", "buckets", "groups", "limits"} {
-		if arr, ok := obj[key].([]any); ok {
-			extractBuckets(arr)
-		}
-	}
-	return snapshots
+	return nil
 }
 
-func extractPct(m map[string]any, keys ...string) float64 {
-	if v, ok := getFloat(m, keys...); ok {
-		if v > 0 && v <= 1.0 && !strings.Contains(strings.Join(keys, ","), "100") {
-			// normalize 0..1 ratios only if clearly fractional? Keep safe: most CLI output 0..100
-			return v * 100
+func normalizeAgyGroupName(raw string) string {
+	low := strings.ToLower(strings.TrimSpace(raw))
+	switch {
+	case strings.Contains(low, "gemini"):
+		return "Gemini"
+	case strings.Contains(low, "claude") && strings.Contains(low, "gpt"):
+		return "Claude & GPT"
+	case raw == "":
+		return "默认池"
+	default:
+		return strings.TrimSpace(raw)
+	}
+}
+
+func parseISOUnix(s string) int64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Unix()
 		}
-		return v
 	}
 	return 0
-}
-
-func getFloat(m map[string]any, keys ...string) (float64, bool) {
-	for _, k := range keys {
-		if v, ok := m[k]; ok {
-			switch t := v.(type) {
-			case float64:
-				return t, true
-			case int64:
-				return float64(t), true
-			}
-		}
-	}
-	return 0, false
 }
 
 func clampPct(v float64) float64 {

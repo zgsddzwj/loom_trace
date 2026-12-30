@@ -110,12 +110,12 @@ function drawHourlyBars(component, selector, hours, currentHour, isToday) {
         ctx.fillText(formatTokensShort(b.tokens), x + barW / 2, Math.max(11, y - 5))
       }
 
-      // X axis labels every 3h
+      // X axis labels every 3h (supports both 0..23 day view and rolling 24h labels)
       if (i % 3 === 0) {
         ctx.fillStyle = '#8b99b3'
         ctx.font = '10px sans-serif'
         ctx.textAlign = 'center'
-        ctx.fillText(`${i}时`, x + barW / 2, h - 5)
+        ctx.fillText(b.label || `${b.hour}时`, x + barW / 2, h - 5)
       }
     })
 
@@ -209,9 +209,101 @@ function drawMiniHeatmap(component, selector, days) {
   })
 }
 
+function drawDailyBars(component, selector, items, avgVal) {
+  withCanvas(component, selector, (ctx, w, h) => {
+    if (!items || !items.length) return
+    const padL = 44
+    const padR = 12
+    const padT = 22
+    const padB = 22
+    const plotW = w - padL - padR
+    const plotH = h - padT - padB
+
+    let maxV = avgVal || 0
+    let peakIdx = -1
+    let peakV = 0
+    items.forEach((it, i) => {
+      if (it.tokens > maxV) maxV = it.tokens
+      if (it.tokens > peakV) {
+        peakV = it.tokens
+        peakIdx = i
+      }
+    })
+    if (maxV <= 0) maxV = 1
+
+    // Horizontal grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'
+    ctx.lineWidth = 1
+    ctx.fillStyle = '#64748b'
+    ctx.font = '10px sans-serif'
+    ctx.textAlign = 'right'
+    ;[0, 0.5, 1].forEach((ratio) => {
+      const y = padT + plotH * (1 - ratio)
+      ctx.beginPath()
+      ctx.moveTo(padL, y)
+      ctx.lineTo(w - padR, y)
+      ctx.stroke()
+      ctx.fillText(ratio === 0 ? '0' : formatTokensShort(maxV * ratio), padL - 5, y + 3)
+    })
+
+    const count = items.length
+    const step = plotW / count
+    const barW = Math.max(3, Math.min(26, step * (count <= 10 ? 0.56 : 0.68)))
+    const labelEvery = count <= 7 ? 1 : count <= 14 ? 2 : Math.ceil(count / 5)
+
+    items.forEach((it, i) => {
+      const x = padL + i * step + (step - barW) / 2
+      const bh = (it.tokens / maxV) * plotH
+      const y = padT + plotH - bh
+
+      if (it.tokens > 0) {
+        ctx.fillStyle = i === peakIdx ? '#ec4899' : '#3b82f6'
+        ctx.fillRect(x, y, barW, Math.max(2, bh))
+      } else {
+        ctx.fillStyle = '#1e293b'
+        ctx.fillRect(x, padT + plotH - 2, barW, 2)
+      }
+
+      // Peak value label on top
+      if (i === peakIdx && it.tokens > 0) {
+        ctx.fillStyle = '#f8fafc'
+        ctx.font = 'bold 10px sans-serif'
+        ctx.textAlign = 'center'
+        const labelX = Math.max(padL + 22, Math.min(w - padR - 22, x + barW / 2))
+        ctx.fillText(formatTokensShort(it.tokens), labelX, Math.max(11, y - 5))
+      }
+
+      // X-axis date labels (evenly spaced, always avoid overlapping last)
+      const isLast = i === count - 1
+      if (i % labelEvery === 0 || (isLast && count - 1 - Math.floor((count - 1) / labelEvery) * labelEvery >= Math.ceil(labelEvery / 2))) {
+        ctx.fillStyle = '#8b99b3'
+        ctx.font = '10px sans-serif'
+        ctx.textAlign = 'center'
+        const tx = Math.max(padL + 14, Math.min(w - padR - 14, x + barW / 2))
+        ctx.fillText(it.label, tx, h - 5)
+      }
+    })
+
+    // Dashed daily/monthly average reference line
+    if (avgVal > 0 && avgVal <= maxV) {
+      const ay = padT + plotH - (avgVal / maxV) * plotH
+      ctx.save()
+      ctx.setLineDash([4, 3])
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(padL, ay)
+      ctx.lineTo(w - padR, ay)
+      ctx.stroke()
+      ctx.restore()
+    }
+  })
+}
+
 module.exports = {
   drawDualRing,
   drawHourlyBars,
+  drawDailyBars,
   drawDonut,
   drawMiniHeatmap,
 }

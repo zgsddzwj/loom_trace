@@ -44,6 +44,8 @@ const GRANS: Array<{ id: Granularity; label: string }> = [
 
 const RANGES: Array<{ id: RangeMode; label: string }> = [
   { id: 'today', label: '今天' },
+  { id: 'yesterday', label: '昨天' },
+  { id: '24h', label: '近24h' },
   { id: '7d', label: '近7天' },
   { id: '30d', label: '近30天' },
   { id: '90d', label: '近90天' },
